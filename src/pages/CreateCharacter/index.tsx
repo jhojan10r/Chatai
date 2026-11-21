@@ -5,13 +5,13 @@ import {
   Check,
   Eye,
   EyeOff,
-  Info,
   MessagesSquare,
   ScrollText,
+  Sparkles,
   UserRound,
 } from 'lucide-react';
 import { Page } from '@/components/common/Page';
-import { validateCharacterDraftFields, CHARACTER_LIMITS } from '@/types';
+import { validateCharacterDraftFields } from '@/types';
 import type { CharacterValidationError } from '@/types';
 import { VALIDATION_MESSAGES } from '@/features/characterCreator/messages';
 import { createEmptyForm, CREATOR_STEPS } from '@/features/characterCreator/types';
@@ -25,14 +25,10 @@ import { cn } from '@/utils/cn';
 
 const stepIcons: Record<CreatorStepId, React.ReactNode> = {
   basic: <UserRound className="h-4 w-4" />,
-  personality: <SparkleIcon />,
+  personality: <Sparkles className="h-4 w-4" />,
   story: <ScrollText className="h-4 w-4" />,
   conversation: <MessagesSquare className="h-4 w-4" />,
 };
-
-function SparkleIcon() {
-  return <Info className="h-4 w-4" />;
-}
 
 /** Campos que valida cada paso, para los indicadores de completado. */
 const stepFields: Record<CreatorStepId, Array<keyof CharacterFormState>> = {
@@ -70,7 +66,6 @@ export default function CreateCharacterPage() {
   const [form, setForm] = useState<CharacterFormState>(createEmptyForm);
   const [stepIndex, setStepIndex] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [touchedSteps, setTouchedSteps] = useState<Set<CreatorStepId>>(new Set());
   const stepAnchorRef = useRef<HTMLDivElement>(null);
 
   const step = CREATOR_STEPS[stepIndex];
@@ -121,7 +116,6 @@ export default function CreateCharacterPage() {
   };
 
   const goToStep = (index: number) => {
-    setTouchedSteps((prev) => new Set(prev).add(CREATOR_STEPS[stepIndex].id));
     setStepIndex(index);
     stepAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };

@@ -1,7 +1,7 @@
 import { CATEGORIES } from '@/features/characters/categories';
 import { CHARACTER_LIMITS, isCharacterCategory } from '@/types';
 import type { CharacterFormState } from '../types';
-import { TextField, TextAreaField, CharacterCounter, FormField } from './FormField';
+import { TextField, TextAreaField, FormField } from './FormField';
 import { TagInput } from './TagInput';
 import { ImageUrlField } from './ImageUrlField';
 import { cn } from '@/utils/cn';
@@ -100,13 +100,6 @@ export function BasicInfoSection({ form, errors, update }: BasicInfoSectionProps
         name={form.name}
         variant="banner"
       />
-
-      <div className="flex items-center justify-end gap-2">
-        <span className="text-[11px] text-neutral-500">
-          {categorySelected ? 'Categoría seleccionada' : 'Sin categoría'}
-        </span>
-        <CharacterCounter value={form.name} limit={CHARACTER_LIMITS.name} />
-      </div>
     </div>
   );
 }
