@@ -228,9 +228,14 @@ export class LocalCharacterRepository implements CharacterRepository {
     }
 
     const current = state.characters[index];
+    // Se descartan valores undefined del cambio para que no sobrescriban
+    // campos existentes (p. ej. imageUrl vacía borraría la imagen guardada).
+    const cleanChanges = Object.fromEntries(
+      Object.entries(changes).filter(([, value]) => value !== undefined)
+    );
     const updated: Character = {
       ...current,
-      ...changes,
+      ...cleanChanges,
       updatedAt: new Date().toISOString(),
     };
 

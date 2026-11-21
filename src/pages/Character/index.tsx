@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Heart, MessageCircle, Sparkles, UserRound, BookOpen, Drama } from 'lucide-react';
+import { ArrowLeft, Heart, MessageCircle, Pencil, Sparkles, UserRound, BookOpen, Drama } from 'lucide-react';
 import { Page } from '@/components/common/Page';
 import { CharacterAvatar } from '@/components/common/CharacterAvatar';
 import { useCharacters } from '@/hooks/useCharacters';
@@ -114,13 +114,24 @@ export default function CharacterPage() {
             </span>
           </div>
 
-          <Link
-            to={`/chat/${character.id}`}
-            className="inline-flex items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-500 active:scale-95"
-          >
-            <MessageCircle className="h-5 w-5" />
-            Comenzar conversación
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to={`/chat/${character.id}`}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-emerald-600 px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-500 active:scale-95 sm:flex-none"
+            >
+              <MessageCircle className="h-5 w-5" />
+              Comenzar conversación
+            </Link>
+            {!character.isOfficial && (
+              <Link
+                to={`/edit-character/${character.id}`}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-neutral-700 bg-neutral-900 px-5 py-3.5 text-sm font-semibold text-neutral-200 transition hover:border-emerald-500 hover:text-emerald-400 active:scale-95"
+              >
+                <Pencil className="h-4 w-4" />
+                Editar
+              </Link>
+            )}
+          </div>
         </header>
 
         <section className="rounded-2xl border border-neutral-800 bg-neutral-900 p-5 sm:p-6">

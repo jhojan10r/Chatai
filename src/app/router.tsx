@@ -23,6 +23,7 @@ export const router = createBrowserRouter([
       { path: '/chat/:id', element: <ChatPage /> },
       { path: '/profile', element: <ProfilePage /> },
       { path: '/create-character', element: <CreateCharacterPage /> },
+      { path: '/edit-character/:id', element: <CreateCharacterPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

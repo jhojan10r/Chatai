@@ -1,21 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
   Eye,
   EyeOff,
+  Loader2,
   MessagesSquare,
+  Pencil,
   ScrollText,
   Sparkles,
   UserRound,
 } from 'lucide-react';
 import { Page } from '@/components/common/Page';
 import { validateCharacterDraftFields } from '@/types';
-import type { CharacterValidationError } from '@/types';
+import type { Character, CharacterValidationError } from '@/types';
 import { VALIDATION_MESSAGES } from '@/features/characterCreator/messages';
-import { createEmptyForm, CREATOR_STEPS } from '@/features/characterCreator/types';
+import {
+  characterToForm,
+  createEmptyForm,
+  formToDraft,
+  CREATOR_STEPS,
+} from '@/features/characterCreator/types';
 import type { CharacterFormState, CreatorStepId } from '@/features/characterCreator/types';
+import { useCharacters } from '@/hooks/useCharacters';
 import { BasicInfoSection } from '@/features/characterCreator/components/BasicInfoSection';
 import { PersonalitySection } from '@/features/characterCreator/components/PersonalitySection';
 import { StorySection } from '@/features/characterCreator/components/StorySection';
@@ -63,10 +72,29 @@ function computeErrors(form: CharacterFormState): FieldErrorsWithCategory {
 }
 
 export default function CreateCharacterPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { characters, loading, getById, createCharacter, updateCharacter } = useCharacters();
+
+  const editing = Boolean(id);
+  const existingCharacter: Character | null = editing ? characters.find((c) => c.id === id) ?? null : null;
+  const notEditable = editing && !loading && !existingCharacter;
+  const officialBlocked = existingCharacter?.isOfficial ?? false;
+
   const [form, setForm] = useState<CharacterFormState>(createEmptyForm);
   const [stepIndex, setStepIndex] = useState(0);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const stepAnchorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (existingCharacter) {
+      setForm(characterToForm(existingCharacter));
+    }
+    // Solo al entrar en modo edición o cambiar de personaje.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingCharacter?.id]);
 
   const step = CREATOR_STEPS[stepIndex];
   const isLastStep = stepIndex === CREATOR_STEPS.length - 1;
@@ -113,6 +141,7 @@ export default function CreateCharacterPage() {
 
   const update = <K extends keyof CharacterFormState>(field: K, value: CharacterFormState[K]) => {
     setForm((prev) => ({ ...prev, [field]: value }));
+    setStatusMessage(null);
   };
 
   const goToStep = (index: number) => {
@@ -154,17 +183,76 @@ export default function CreateCharacterPage() {
 
   const preview = <CharacterPreviewCard form={form} />;
 
+  const save = async () => {
+    if (saving) return;
+    const remainingErrors = computeErrors(form);
+    if (Object.keys(remainingErrors).length > 0) {
+      setStatusMessage({ kind: 'error', text: 'Revisa los campos marcados antes de guardar.' });
+      return;
+    }
+
+    setSaving(true);
+    setStatusMessage(null);
+    try {
+      if (editing && existingCharacter) {
+        // El borrador incluye creatorId, que es un campo protegido: se excluye
+        // para que el repositorio no rechace la actualización.
+        const { creatorId: _creatorId, ...changes } = formToDraft(form);
+        const updated = await updateCharacter(existingCharacter.id, changes);
+        if (updated) {
+          navigate(`/character/${updated.id}`, { replace: true });
+        } else {
+          setStatusMessage({ kind: 'error', text: 'No se pudieron guardar los cambios. Tus datos siguen en el formulario.' });
+        }
+      } else {
+        const created = await createCharacter(formToDraft(form));
+        if (created) {
+          navigate(`/character/${created.id}`, { replace: true });
+        } else {
+          setStatusMessage({ kind: 'error', text: 'No se pudo guardar el personaje. Tus datos siguen en el formulario.' });
+        }
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <Page className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-          Crear personaje
+          {editing ? 'Editar personaje' : 'Crear personaje'}
         </h1>
         <p className="text-sm leading-relaxed text-neutral-400">
-          Diseña tu personaje paso a paso: su identidad, su personalidad, su historia y cómo
-          conversa. Todo se puede editar antes de guardarlo.
+          {editing
+            ? 'Modifica los campos que quieras y guarda los cambios. Los datos del personaje, como su identificador, se conservan.'
+            : 'Diseña tu personaje paso a paso: su identidad, su personalidad, su historia y cómo conversa. Todo se puede editar antes de guardarlo.'}
         </p>
       </header>
+
+      {notEditable && (
+        <p className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-300" role="alert">
+          No se encontró el personaje indicado, o no es editable desde aquí.
+        </p>
+      )}
+      {officialBlocked && (
+        <p className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-300" role="alert">
+          Este personaje es oficial de Chatai y no se puede modificar.
+        </p>
+      )}
+      {statusMessage && (
+        <p
+          className={cn(
+            'rounded-2xl border p-4 text-sm',
+            statusMessage.kind === 'success'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+              : 'border-red-500/30 bg-red-500/10 text-red-300'
+          )}
+          role="status"
+        >
+          {statusMessage.text}
+        </p>
+      )}
 
       <div ref={stepAnchorRef} className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
@@ -253,13 +341,24 @@ export default function CreateCharacterPage() {
                 </button>
               )}
               {isLastStep && (
-                <span
-                  className="flex min-h-11 items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-5 py-2.5 text-sm font-semibold text-emerald-300"
-                  title="El guardado se activará al conectar el creador con el catálogo"
+                <button
+                  type="button"
+                  onClick={save}
+                  disabled={saving || notEditable || officialBlocked}
+                  className="flex min-h-11 items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/25 transition active:scale-95 disabled:opacity-40 md:hover:bg-emerald-500"
                 >
-                  <Check className="h-4 w-4" />
-                  Guardar (próximamente)
-                </span>
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Guardando...
+                    </>
+                  ) : (
+                    <>
+                      {editing ? <Pencil className="h-4 w-4" /> : <Check className="h-4 w-4" />}
+                      {editing ? 'Guardar cambios' : 'Guardar personaje'}
+                    </>
+                  )}
+                </button>
               )}
             </div>
           </div>
