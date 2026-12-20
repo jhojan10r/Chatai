@@ -7,6 +7,8 @@ import { demoCharacters } from '@/features/characters/demoCharacters';
 import type { CharacterRepository } from './types';
 
 const STORAGE_KEY = 'roletalk:characters';
+const CORRUPT_BACKUP_KEY = 'roletalk:characters:corrupt-backup';
+const FAVORITES_KEY = 'roletalk:favorites';
 const SCHEMA_VERSION = 2;
 
 export class CharacterStorageError extends Error {}
@@ -19,47 +21,83 @@ interface CharacterStorageEnvelope {
 
 interface LocalCharactersState {
   characters: Character[];
-  /** false si los datos pertenecen a una versión que no sabemos migrar. */
-  compatible: boolean;
+  /** false si una escritura destruiría datos que no se pueden recuperar. */
+  canWrite: boolean;
 }
 
-function readLocalCharacters(): LocalCharactersState {
+/**
+ * Pone a salvo datos corruptos moviéndolos a una clave de respaldo antes de
+ * que una escritura los sobrescriba. Devuelve false si no se pudo preservar.
+ */
+function quarantineCorruptData(raw: string): boolean {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { characters: [], compatible: true };
-
-    const parsed: unknown = JSON.parse(raw);
-
-    // Formato legado: lista plana de personajes. Se migra al guardar de nuevo.
-    if (Array.isArray(parsed)) {
-      return { characters: parsed.filter(isValidCharacterShape), compatible: true };
-    }
-
-    if (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'storageSchemaVersion' in parsed &&
-      'characters' in parsed
-    ) {
-      const envelope = parsed as Record<string, unknown>;
-      if (envelope.storageSchemaVersion !== SCHEMA_VERSION || !Array.isArray(envelope.characters)) {
-        return { characters: [], compatible: false };
-      }
-      return { characters: envelope.characters.filter(isValidCharacterShape), compatible: true };
-    }
-
-    // Datos corruptos: se ignora y se parte de los demo.
-    return { characters: [], compatible: true };
+    localStorage.setItem(CORRUPT_BACKUP_KEY, raw);
+    localStorage.removeItem(STORAGE_KEY);
+    return true;
   } catch {
-    // Almacenamiento no disponible o JSON inválido: se ignora y se parte de los demo.
-    return { characters: [], compatible: true };
+    return false;
   }
 }
 
+function corruptState(raw: string | null): LocalCharactersState {
+  if (raw === null) return { characters: [], canWrite: true };
+  // Los datos se conservan en la clave de respaldo; solo se bloquea la escritura
+  // si ni siquiera fue posible moverlos (p. ej. almacenamiento lleno).
+  return { characters: [], canWrite: quarantineCorruptData(raw) };
+}
+
+function readLocalCharacters(): LocalCharactersState {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // Almacenamiento no disponible: se parte de los demo sin bloquear nada.
+    return { characters: [], canWrite: true };
+  }
+  if (!raw) return { characters: [], canWrite: true };
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // JSON inválido: se respalda antes de continuar para no perder nada.
+    return corruptState(raw);
+  }
+
+  // Formato legado: lista plana de personajes. Se migra al guardar de nuevo.
+  if (Array.isArray(parsed)) {
+    return { characters: parsed.filter(isValidCharacterShape), canWrite: true };
+  }
+
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    'storageSchemaVersion' in parsed &&
+    'characters' in parsed
+  ) {
+    const envelope = parsed as Record<string, unknown>;
+    if (envelope.storageSchemaVersion === SCHEMA_VERSION) {
+      if (!Array.isArray(envelope.characters)) return corruptState(raw);
+      return { characters: envelope.characters.filter(isValidCharacterShape), canWrite: true };
+    }
+    if (
+      typeof envelope.storageSchemaVersion === 'number' &&
+      envelope.storageSchemaVersion > SCHEMA_VERSION
+    ) {
+      // Datos de una versión futura: se conservan intactos y se bloquea la escritura.
+      return { characters: [], canWrite: false };
+    }
+    return corruptState(raw);
+  }
+
+  // Estructura desconocida: se respalda antes de continuar.
+  return corruptState(raw);
+}
+
 function writeLocalCharacters(state: LocalCharactersState): void {
-  if (!state.compatible) {
+  if (!state.canWrite) {
     throw new CharacterStorageError(
-      'Los datos guardados pertenecen a una versión más reciente de la aplicación y no se pueden modificar sin perder información. No se han cambiado tus personajes.'
+      'No se puede escribir porque los datos guardados no se pudieron preservar (pertenecen a otra versión o están dañados y no se pudo crear el respaldo). No se han cambiado tus personajes.'
     );
   }
   const envelope: CharacterStorageEnvelope = {
@@ -105,6 +143,22 @@ function generateSlug(name: string, existing: Character[]): string {
     counter++;
   }
   return slug;
+}
+
+/** Quita de favoritos la referencia a un personaje eliminado. Nunca bloquea el borrado. */
+function removeFavoriteReference(characterId: string): void {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return;
+    const filtered = parsed.filter((id) => id !== characterId);
+    if (filtered.length !== parsed.length) {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(filtered));
+    }
+  } catch {
+    // Los favoritos son recuperables; no deben impedir eliminar el personaje.
+  }
 }
 
 export class LocalCharacterRepository implements CharacterRepository {
@@ -267,6 +321,7 @@ export class LocalCharacterRepository implements CharacterRepository {
     }
 
     const state = readLocalCharacters();
+    removeFavoriteReference(id);
     writeLocalCharacters({
       ...state,
       characters: state.characters.filter((c) => c.id !== id),
