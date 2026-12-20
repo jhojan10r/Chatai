@@ -1,5 +1,4 @@
 import { Heart, MessageCircle } from 'lucide-react';
-import { CharacterAvatar } from '@/components/common/CharacterAvatar';
 import { isCharacterCategory } from '@/types';
 import type { CharacterFormState } from '../types';
 import { ImagePreview } from './ImageUrlField';

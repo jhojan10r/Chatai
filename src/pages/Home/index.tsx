@@ -3,7 +3,6 @@ import { ArrowRight, Compass, Flame, MessageCircle, Search, Sparkles, TrendingUp
 import { Page } from '@/components/common/Page';
 import { CharacterCard } from '@/components/common/CharacterCard';
 import { CharacterAvatar } from '@/components/common/CharacterAvatar';
-import { CATEGORIES } from '@/features/characters/categories';
 import { useCharacters } from '@/hooks/useCharacters';
 import { useFavorites } from '@/hooks/useFavorites';
 

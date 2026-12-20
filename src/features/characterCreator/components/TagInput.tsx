@@ -1,7 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { X } from 'lucide-react';
 import { FormField } from './FormField';
-import { cn } from '@/utils/cn';
 
 interface TagInputProps {
   label: string;

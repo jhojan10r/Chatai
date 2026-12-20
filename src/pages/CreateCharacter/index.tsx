@@ -74,7 +74,7 @@ function computeErrors(form: CharacterFormState): FieldErrorsWithCategory {
 export default function CreateCharacterPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { characters, loading, getById, createCharacter, updateCharacter } = useCharacters();
+  const { characters, loading, createCharacter, updateCharacter } = useCharacters();
 
   const editing = Boolean(id);
   const existingCharacter: Character | null = editing ? characters.find((c) => c.id === id) ?? null : null;
@@ -197,7 +197,8 @@ export default function CreateCharacterPage() {
       if (editing && existingCharacter) {
         // El borrador incluye creatorId, que es un campo protegido: se excluye
         // para que el repositorio no rechace la actualización.
-        const { creatorId: _creatorId, ...changes } = formToDraft(form);
+        const { creatorId, ...changes } = formToDraft(form);
+        void creatorId;
         const updated = await updateCharacter(existingCharacter.id, changes);
         if (updated) {
           navigate(`/character/${updated.id}`, { replace: true });

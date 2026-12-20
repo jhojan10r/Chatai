@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MessageSquarePlus, Trash2 } from 'lucide-react';
-import { CHARACTER_LIMITS, type CharacterExampleDialogue } from '@/types';
+import { CHARACTER_LIMITS } from '@/types';
 import type { CharacterFormState } from '../types';
 import { TextAreaField } from './FormField';
 import { cn } from '@/utils/cn';
